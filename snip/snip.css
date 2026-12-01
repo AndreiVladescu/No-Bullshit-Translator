@@ -1,0 +1,12 @@
+html, body { margin: 0; height: 100%; background: #111; overflow: hidden; cursor: crosshair; user-select: none; }
+#shot { display: block; max-width: 100vw; max-height: 100vh; filter: brightness(.8); }
+#box {
+  position: fixed; display: none; pointer-events: none;
+  outline: 2px solid #ffc43d; box-shadow: 0 0 0 100000px rgba(0, 0, 0, .4);
+  backdrop-filter: brightness(1.25);
+}
+#hint {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); pointer-events: none;
+  font: 600 13px/1 system-ui, sans-serif; color: #fff; background: #181c24; padding: 9px 14px;
+  border-radius: 8px; box-shadow: 0 2px 12px rgba(0, 0, 0, .4); white-space: nowrap;
+}

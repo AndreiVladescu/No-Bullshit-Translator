@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>No-Bullshit Translator</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <select id="from" aria-label="Translate from"></select>
+    <button id="swap" class="icon" title="Swap languages" aria-label="Swap languages">⇄</button>
+    <select id="to" aria-label="Translate to"></select>
+  </header>
+
+  <main>
+    <p id="empty">
+      Click the toolbar icon (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) and drag over
+      anything on a page. You can also paste text or a screenshot here with <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+    </p>
+
+    <section id="snipBox" hidden>
+      <img id="thumb" alt="The region you selected">
+      <div class="seg" id="modes" hidden>
+        <button id="modeDom" title="Use the page's own text (exact)">Page text</button>
+        <button id="modeOcr" title="Read the text out of the picture">Read image</button>
+      </div>
+    </section>
+
+    <section class="card" id="srcCard" hidden>
+      <div class="cardhead">
+        <span id="srcLabel">Original</span>
+        <span class="tools">
+          <button id="playSrc" title="Listen">▶ Listen</button>
+          <button id="editSrc" title="Fix the text and translate again">Edit</button>
+          <button id="copySrc">Copy</button>
+        </span>
+      </div>
+      <div id="srcWords" class="text" title="Click a word to hear it and see what it means. Highlight a part to copy, hear or explain just that part."></div>
+      <textarea id="srcEdit" hidden spellcheck="false"></textarea>
+      <div id="srcTranslit" class="translit" title="How it is pronounced"></div>
+      <div id="gloss" class="gloss" hidden></div>
+    </section>
+
+    <section class="card" id="dstCard" hidden>
+      <div class="cardhead">
+        <span id="dstLabel">Translation</span>
+        <span class="tools">
+          <button id="playDst" title="Listen">▶ Listen</button>
+          <button id="copyDst">Copy</button>
+        </span>
+      </div>
+      <div id="dstText" class="text"></div>
+      <div id="dstTranslit" class="translit"></div>
+    </section>
+
+    <section class="audio" id="audioBox" hidden>
+      <label class="row">
+        <span>Speed</span>
+        <input id="rate" type="range" min="0.4" max="1.5" step="0.05">
+        <output id="rateOut"></output>
+      </label>
+      <label class="row" id="pitchRow">
+        <span>Pitch</span>
+        <input id="pitch" type="range" min="0.5" max="1.6" step="0.05">
+        <output id="pitchOut"></output>
+      </label>
+      <div class="row">
+        <span>Voice</span>
+        <select id="engine">
+          <option value="online">Online (natural)</option>
+          <option value="system">This computer's voice</option>
+        </select>
+        <label class="check"><input id="repeat" type="checkbox"> Repeat</label>
+      </div>
+    </section>
+  </main>
+
+  <footer id="status" role="status"></footer>
+
+  <script src="../vendor/tesseract/tesseract.min.js"></script>
+  <script src="langs.js"></script>
+  <script src="ocr-prep.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>
