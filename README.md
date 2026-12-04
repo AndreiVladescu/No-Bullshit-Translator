@@ -79,3 +79,7 @@ command produces an `.xpi` you can install on any Firefox, any time.
 - `snip/` — region selection on a screenshot, for pages that cannot be scripted
 - `panel/` — result window: OCR, translation, speech (`ocr-prep.js` is the picture clean-up)
 - `vendor/tesseract/` — Tesseract.js 7 (Apache-2.0), bundled unmodified
+
+## License
+
+MIT, see `LICENSE`. The bundled Tesseract.js files in `vendor/tesseract/` keep their own Apache-2.0 license.
