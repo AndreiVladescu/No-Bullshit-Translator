@@ -503,7 +503,10 @@ function swap() {
     // Continue from the translation, as swapping does in any translator.
     const text = state.translation;
     state.image = null;
+    state.prep = null;
+    state.ocrText = null;
     $('snipBox').hidden = true;
+    $('modes').hidden = true;
     state.mode = 'dom';
     state.domText = text;
     state.detected = null;
@@ -514,7 +517,12 @@ function swap() {
 
 async function copy(text, btn) {
   if (!text) return;
-  await navigator.clipboard.writeText(text);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    setStatus('The browser did not allow copying. Highlight the text and press Ctrl+C instead.', true);
+    return;
+  }
   btn.textContent = 'Copied';
   setTimeout(() => {
     btn.textContent = 'Copy';
@@ -534,6 +542,8 @@ const UNREADABLE = 50; // below this, do not translate at all
 let worker = null;
 let workerLang = null;
 let workerTarget = ''; // model being loaded, for the status line
+let onWorkerError = null; // set while a model loads, see getWorker
+const MODEL_LOAD_TIMEOUT = 90000; // models are 1-15 MB; slow connections need time
 let ocrChain = Promise.resolve(); // one recognition at a time
 
 function tessOf(code) {
@@ -547,14 +557,40 @@ function tessName(tess) {
 async function getWorker(lang) {
   if (workerLang === lang) return worker;
   workerTarget = lang;
+  // Until the new model is in, the worker holds no usable model. If loading
+  // fails (offline, CDN blocked) it must not be reused as if it had the old one.
+  workerLang = null;
+  // The OCR library reports a failed download only to its error callback; the
+  // load itself would then never finish. Turn that report (or a load that
+  // stalls for too long) into a failure.
+  let fail;
+  const failed = new Promise((_, reject) => (fail = reject));
+  onWorkerError = (e) => fail(new Error(String(e).replace(/^(Type)?Error: /, '')));
+  const stall = setTimeout(() => fail(new Error('the download stalled')), MODEL_LOAD_TIMEOUT);
+  try {
+    await Promise.race([loadModel(lang), failed]);
+  } catch (e) {
+    await worker?.terminate().catch(() => {});
+    worker = null;
+    throw new Error(`could not get the reading model for ${tessName(lang)} (${e?.message || e})`);
+  } finally {
+    clearTimeout(stall);
+    onWorkerError = null;
+  }
+  workerLang = lang;
+  return worker;
+}
+
+async function loadModel(lang) {
   if (!worker) {
     worker = await Tesseract.createWorker(lang, 1, {
       workerPath: api.runtime.getURL('vendor/tesseract/worker.min.js'),
       corePath: api.runtime.getURL('vendor/tesseract/'),
       workerBlobURL: false, // blob workers are blocked by the extension CSP
+      errorHandler: (e) => onWorkerError?.(e),
       logger: (m) => {
         if (/traineddata/.test(m.status) && m.progress < 1) {
-          setStatus(`Getting the reading model for ${tessName(workerTarget)} (first time only)…`);
+          setStatus(`Loading the reading model for ${tessName(workerTarget)}…`);
         }
       },
     });
@@ -563,8 +599,6 @@ async function getWorker(lang) {
   }
   // Each block is handed over separately, so "one uniform block of text" is the right mode.
   await worker.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '300' });
-  workerLang = lang;
-  return worker;
 }
 
 // Enlarge the snip to ~3 device pixels per CSS pixel, clean it up (see
@@ -645,14 +679,23 @@ async function pickModel(prep, id) {
   const likely = [...new Set([tessOf(settings.lastSrc), tessOf(state.pageLang), 'eng'].filter(Boolean))];
   const others = SCRIPT_PROBES.filter((t) => !likely.includes(t));
   let best = null;
+  let failure = null;
   for (const tess of [...likely, ...others]) {
     const enough = likely.includes(tess) ? CONFIDENT : PLAUSIBLE;
     if (best && best.confidence >= enough) break;
-    const r = await readBoxes(prep, sample, tess, id, `Working out the language… trying ${tessName(tess)}`);
+    let r;
+    try {
+      r = await readBoxes(prep, sample, tess, id, `Working out the language… trying ${tessName(tess)}`);
+    } catch (e) {
+      failure = e; // this writing system's model is unavailable: try the others
+      continue;
+    }
     if (!r) return null;
     if (!best || r.confidence > best.confidence) best = r;
   }
+  if (!best) throw failure;
   best.wholePicture = sample.length === prep.boxes.length;
+  best.modelsMissing = !!failure;
   return best;
 }
 
@@ -673,6 +716,7 @@ async function runOcr() {
       const pick = await pickModel(prep, id);
       if (!pick) return;
       best = pick.wholePicture ? pick : await readBoxes(prep, prep.boxes, pick.tess, id, 'Reading text…');
+      if (best) best.modelsMissing = pick.modelsMissing;
     }
     if (!best || id !== runId) return;
 
@@ -687,7 +731,12 @@ async function runOcr() {
     }
     if (settings.from === 'auto' && best.confidence < UNREADABLE) {
       // Translating a bad reading would only produce confident nonsense.
-      setStatus('I could not read this picture reliably. Choose the language it is written in (top left) and I will read it again.', true);
+      setStatus(
+        best.modelsMissing
+          ? 'I could not read this picture reliably, and some reading models could not be downloaded. Check your internet connection, or choose the language it is written in (top left).'
+          : 'I could not read this picture reliably. Choose the language it is written in (top left) and I will read it again.',
+        true,
+      );
       $('from').focus();
       return;
     }

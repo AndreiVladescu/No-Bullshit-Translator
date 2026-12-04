@@ -20,18 +20,24 @@ api.action.onClicked.addListener(async (tab) => {
 async function snipOnScreenshot(tab) {
   try {
     const dataUrl = await api.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-    pendingShot = { dataUrl, tabId: tab.id };
-    await api.tabs.create({ url: api.runtime.getURL('snip/snip.html'), windowId: tab.windowId, index: tab.index + 1 });
+    pendingShot = dataUrl;
+    await api.tabs.create({
+      url: api.runtime.getURL(`snip/snip.html?tab=${tab.id}`),
+      windowId: tab.windowId,
+      index: tab.index + 1,
+    });
   } catch (e) {
     pending = { error: 'The browser does not allow capturing this page. Paste text or a screenshot here instead (Ctrl+V).' };
     await openPanel();
   }
 }
 
+// The selector page names the tab it was opened from in its address, so this
+// works even if the browser suspended and restarted the background meanwhile.
 async function closeSnipTab(sender) {
-  const back = pendingShot?.tabId;
   pendingShot = null;
-  if (back != null) await api.tabs.update(back, { active: true }).catch(() => {});
+  const back = Number(new URL(sender.url || sender.tab?.url || 'x:/').searchParams.get('tab'));
+  if (back) await api.tabs.update(back, { active: true }).catch(() => {});
   if (sender.tab) await api.tabs.remove(sender.tab.id).catch(() => {});
 }
 
@@ -44,7 +50,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
   if (msg?.type === 'get-shot') {
-    sendResponse(pendingShot?.dataUrl || null);
+    sendResponse(pendingShot);
     return false;
   }
   if (msg?.type === 'shot-cancel') {
@@ -53,7 +59,9 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg?.type === 'shot-done') {
     pending = { text: '', pageLang: '', image: msg.image, scale: msg.scale || 1 };
-    closeSnipTab(sender).then(openPanel);
+    closeSnipTab(sender)
+      .then(openPanel)
+      .catch(() => {});
     return false;
   }
   if (msg?.type === 'get-snip') {
